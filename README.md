@@ -9,7 +9,13 @@ cd new-year-terminal
 python3 new_year.py
 ```
 
-В Windows можно использовать `py new_year.py`.
+Для отдельной анимации букета роз:
+
+```bash
+python3 roses.py
+```
+
+В Windows можно использовать `py new_year.py`. Для букета — `py roses.py`.
 
 Запускайте во вкладке **Terminal** редактора или в отдельном терминале.
 Если вывод перехвачен панелью Run/Output, скрипт покажет один неподвижный кадр
