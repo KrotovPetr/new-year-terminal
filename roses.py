@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Букет роз в терминале. Запуск: python3 roses.py."""
+"""Розы из вихря лепестков в терминале. Запуск: python3 roses.py."""
 
 import argparse
 import math
@@ -28,6 +28,15 @@ SMALL_ROSE = (
     " \\ `-' /",
     "  '---'",
 )
+FORMATION_SECONDS = 10.0
+LOOP_SECONDS = 26.0
+DISSOLVE_SECONDS = 4.0
+
+
+def smoothstep(start, end, value):
+    progress = min(1, max(0, (value - start) / (end - start)))
+
+    return progress * progress * (3 - 2 * progress)
 
 
 class Canvas:
@@ -78,6 +87,62 @@ class Bouquet:
     def __init__(self, width, height):
         self.width = width
         self.height = height
+        self.center = width // 2
+        self.compact = width < 56 or height < 26
+        self.small = width < 40 or height < 22
+        self.art_height = min(26, height - 6)
+        self.top = 3 + (height - 6 - self.art_height) // 2
+
+        if self.small:
+            self.flowers = ((-7, 1, 0), (7, 1, 1), (0, 0, 2))
+        elif self.compact:
+            self.flowers = ((-10, 2, 0), (10, 2, 1), (0, 0, 2), (-5, 5, 3), (5, 5, 4))
+        else:
+            self.flowers = ((-14, 3, 0), (14, 3, 1), (0, 0, 2), (-7, 7, 3), (7, 7, 4))
+
+        if width >= 32 and height >= 20:
+            self.prepare_layers()
+
+    def prepare_layers(self):
+        stems = Canvas(self.width, self.height)
+        wrapping = Canvas(self.width, self.height)
+        blooms = Canvas(self.width, self.height)
+        bloom_height = len(SMALL_ROSE if self.compact else ROSE)
+        tie_y = self.top + self.art_height - 4
+
+        for dx, dy, palette in self.flowers:
+            x, y = self.center + dx, self.top + dy
+            stems.stem(x, y + bloom_height, self.center, tie_y, 28 + palette % 2 * 6)
+
+        self.draw_leaves(stems, self.center, self.top, self.compact)
+
+        for dx, dy, palette in self.flowers:
+            stems.text(self.center + dx - 1, self.top + dy + bloom_height, "\\|/", 34)
+            self.draw_rose(blooms, self.center + dx, self.top + dy, PALETTES[palette], self.compact)
+
+        self.draw_wrapping(wrapping, self.center, self.top, self.art_height, self.compact)
+        self.stems = self.layer_cells(stems)
+        self.wrapping = self.layer_cells(wrapping, include_spaces=True)
+        self.blooms = []
+
+        for index, (x, y, char, shade) in enumerate(self.layer_cells(blooms, include_spaces=True)):
+            seed = (index * 0.61803398875) % 1
+            distances = [
+                math.hypot((x - self.center - dx) / 7, (y - self.top - dy - 2) / 3)
+                for dx, dy, _ in self.flowers
+            ]
+            flower = min(range(len(distances)), key=distances.__getitem__)
+            delay = 0.4 + flower * 0.22 + min(1.5, distances[flower]) * 1.1 + seed * 0.35
+            self.blooms.append((x, y, char, shade, seed, index % 3, delay))
+
+    @staticmethod
+    def layer_cells(canvas, include_spaces=False):
+        return [
+            (x, y, char, shade)
+            for y, row in enumerate(canvas.cells)
+            for x, (char, shade) in enumerate(row)
+            if shade != 252 and (char != " " or include_spaces)
+        ]
 
     def draw_rose(self, canvas, x, y, palette, compact):
         sprite = SMALL_ROSE if compact else ROSE
@@ -92,8 +157,6 @@ class Bouquet:
                 char = line[column]
                 shade = highlight if char in ".'@" else deep if column > half + 2 else body
                 canvas.put(x - half + column, y + row, char, shade)
-
-        canvas.text(x - 1, y + len(sprite), "\\|/", 34)
 
     def draw_leaves(self, canvas, center, top, compact):
         sprigs = (
@@ -133,51 +196,113 @@ class Bouquet:
         for row, text in enumerate(ribbon):
             canvas.text(center - 5, top + height - 5 + row, text, 222)
 
-    def frame(self, now):
+    def draw_ambient_petals(self, canvas, now, center):
+        for petal in range(8):
+            age = (now * 0.10 + petal * 0.137) % 1
+            side = -1 if petal % 2 else 1
+            distance = (12 if self.compact else 22) + round(math.sin(now * 0.5 + petal) * 2)
+            x = center + side * distance
+            y = self.top + int(age * self.art_height)
+            canvas.put(x, y, "'" if petal % 3 else ".", 203 if petal % 2 else 217)
+
+            if math.sin(now * 1.3 + petal) > 0.8:
+                canvas.put(x + side * 2, y - 1, "+", 180)
+
+    def draw_vortex(self, canvas, now, formation, sway):
+        radius_x = min(self.width * 0.44, 34)
+        radius_y = max(3, (min(self.art_height, self.height - 8) - 2) / 2)
+        orbit_y = self.top + radius_y + 1
+        flying = []
+        settled = []
+
+        for x, y, char, shade, seed, arm, delay in self.blooms:
+            progress = min(1, max(0, (formation - delay) / 4.7))
+
+            if progress >= 1:
+                settled.append((x + sway, y, char, shade))
+                continue
+
+            if char == " ":
+                continue
+
+            attraction = smoothstep(0, 1, progress)
+            radius = (0.25 + seed * 0.75) * (1 - progress) ** 1.5
+            angle = now * 3.1 + seed * math.tau * 1.8 + arm * math.tau / 3
+            angle += (1 - progress) * math.tau * 1.4
+            center_x = self.center + (x + sway - self.center) * attraction
+            center_y = orbit_y + (y - orbit_y) * attraction
+            px = round(center_x + math.cos(angle) * radius_x * radius)
+            py = round(center_y + math.sin(angle) * radius_y * radius)
+
+            if progress < 0.85:
+                tx = round(center_x + math.cos(angle - 0.13) * radius_x * radius)
+                ty = round(center_y + math.sin(angle - 0.13) * radius_y * radius)
+                canvas.put(tx, ty, ".", 95 if seed > 0.8 else 89)
+
+            glyph = char if progress > 0.94 else "*" if seed > 0.9 else "'" if seed > 0.5 else "."
+            flying.append((px, py, glyph, 222 if seed > 0.94 else shade))
+
+        for x, y, char, shade in flying:
+            canvas.put(x, y, char, shade)
+
+        return settled
+
+    def reveal_layer(self, canvas, cells, progress, first_row, sway):
+        if progress <= 0:
+            return
+
+        last_row = self.top + self.art_height - 1
+
+        for x, y, char, shade in cells:
+            threshold = max(0, (y - first_row) / max(1, last_row - first_row))
+
+            if progress >= threshold:
+                canvas.put(x + sway, y, char, shade)
+
+    def frame(self, now, loop=False):
         canvas = Canvas(self.width, self.height)
 
         if self.width < 32 or self.height < 20:
             canvas.center(self.height // 2, "Нужно окно хотя бы 32 x 20", 217)
             return canvas
 
-        compact = self.width < 56 or self.height < 26
-        small = self.width < 40 or self.height < 22
-        art_height = min(26, self.height - 6)
-        top = 3 + (self.height - 6 - art_height) // 2
-        center = self.width // 2 + round(math.sin(now * 0.9) * 0.8)
+        phase = now % LOOP_SECONDS if loop else now
+        dissolving = loop and phase >= LOOP_SECONDS - DISSOLVE_SECONDS
+        formation = phase
 
-        for petal in range(8):
-            age = (now * 0.10 + petal * 0.137) % 1
-            side = -1 if petal % 2 else 1
-            distance = (12 if compact else 22) + round(math.sin(now * 0.5 + petal) * 2)
-            x = center + side * distance
-            y = top + int(age * art_height)
-            canvas.put(x, y, "'" if petal % 3 else ".", 203 if petal % 2 else 217)
+        if dissolving:
+            formation = (LOOP_SECONDS - phase) * FORMATION_SECONDS / DISSOLVE_SECONDS
 
-            if math.sin(now * 1.3 + petal) > 0.8:
-                canvas.put(x + side * 2, y - 1, "+", 180)
+        sway = round(math.sin(now * 0.9) * 0.8 * smoothstep(7, FORMATION_SECONDS, formation))
+        self.draw_ambient_petals(canvas, now, self.center + sway)
+        settled = self.draw_vortex(canvas, now, formation, sway)
 
-        if small:
-            flowers = ((-7, 1, 0), (7, 1, 1), (0, 0, 2))
-        elif compact:
-            flowers = ((-10, 2, 0), (10, 2, 1), (0, 0, 2), (-5, 5, 3), (5, 5, 4))
+        self.reveal_layer(canvas, self.stems, smoothstep(6.2, 8.8, formation), self.top + 6, sway)
+        wrapping_top = self.top + (8 if self.compact else 12)
+        self.reveal_layer(
+            canvas, self.wrapping, smoothstep(8.1, FORMATION_SECONDS, formation), wrapping_top, sway
+        )
+
+        glint_x = self.center + math.sin(now * 0.5) * 24
+
+        for x, y, char, shade in settled:
+            if formation >= FORMATION_SECONDS and char in ".'@" and abs(x - glint_x) < 0.7:
+                shade = 224
+
+            canvas.put(x, y, char, shade)
+
+        if dissolving or formation < 4:
+            title = "В И Х Р Ь   Л Е П Е С Т К О В"
+        elif formation < FORMATION_SECONDS:
+            title = "Р О З Ы   Р А С Ц В Е Т А Ю Т"
         else:
-            flowers = ((-14, 3, 0), (14, 3, 1), (0, 0, 2), (-7, 7, 3), (7, 7, 4))
+            title = "Б У К Е Т   Р О З"
 
-        bloom_height = len(SMALL_ROSE if compact else ROSE)
-        tie_y = top + art_height - 4
+        canvas.center(1, title, 217)
 
-        for dx, dy, palette in flowers:
-            canvas.stem(center + dx, top + dy + bloom_height, center, tie_y, 28 + palette % 2 * 6)
+        if formation >= FORMATION_SECONDS:
+            canvas.center(self.height - 2, "Для тебя", 223)
 
-        self.draw_leaves(canvas, center, top, compact)
-        self.draw_wrapping(canvas, center, top, art_height, compact)
-
-        for dx, dy, palette in flowers:
-            self.draw_rose(canvas, center + dx, top + dy, PALETTES[palette], compact)
-
-        canvas.center(1, "Б У К Е Т   Р О З", 217)
-        canvas.center(self.height - 2, "Для тебя", 223)
         canvas.center(self.height - 1, "[ Ctrl+C - выход ]", 95)
 
         return canvas
@@ -229,6 +354,7 @@ def main():
     parser.add_argument("--duration", type=float, help="Завершить через указанное число секунд")
     parser.add_argument("--no-color", action="store_true", help="Отключить цвета")
     parser.add_argument("--preview", action="store_true", help="Напечатать один кадр")
+    parser.add_argument("--loop", action="store_true", help="Повторять появление роз из вихря")
     args = parser.parse_args()
 
     if not 1 <= args.fps <= 60:
@@ -249,7 +375,7 @@ def main():
         )
 
     if args.preview or not interactive:
-        print(bouquet.frame(0).render(color=False))
+        print(bouquet.frame(FORMATION_SECONDS + 1).render(color=False))
         return
 
     color = not args.no_color and "NO_COLOR" not in os.environ
@@ -270,7 +396,7 @@ def main():
                     bouquet = Bouquet(width, height)
                     sys.stdout.write(f"{ESC}2J")
 
-                sys.stdout.write(f"{ESC}H{bouquet.frame(now - start).render(color)}")
+                sys.stdout.write(f"{ESC}H{bouquet.frame(now - start, args.loop).render(color)}")
                 sys.stdout.flush()
                 time.sleep(max(0, 1 / args.fps - (time.monotonic() - now)))
     except KeyboardInterrupt:
