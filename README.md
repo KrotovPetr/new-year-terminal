@@ -15,7 +15,13 @@ python3 new_year.py
 python3 roses.py --loop --fps 30
 ```
 
-В Windows можно использовать `py new_year.py`. Для букета — `py roses.py --loop`.
+Самолёт до Волгограда и вечерняя панорама города:
+
+```bash
+python3 volgograd.py --loop --fps 30
+```
+
+В Windows вместо `python3` используйте `py`.
 
 Запускайте во вкладке **Terminal** редактора или в отдельном терминале.
 Если вывод перехвачен панелью Run/Output, скрипт покажет один неподвижный кадр
@@ -30,7 +36,7 @@ python3 roses.py --loop --fps 30
 | `--duration 30` | Завершить анимацию через 30 секунд |
 | `--no-color` | Анимация без цветов |
 | `--preview` | Напечатать один кадр |
-| `--loop` (roses.py) | Повторять превращение вихря лепестков в букет |
+| `--loop` (roses.py, volgograd.py) | Повторять сцену |
 | `--help` | Показать справку |
 
 ```bash
