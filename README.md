@@ -21,6 +21,12 @@ python3 roses.py --loop --fps 30
 python3 volgograd.py --loop --fps 30
 ```
 
+Дорожка из Kinder и Bueno к большому подарку со сладостями:
+
+```bash
+python3 kinder.py --loop --fps 30
+```
+
 В Windows вместо `python3` используйте `py`.
 
 Запускайте во вкладке **Terminal** редактора или в отдельном терминале.
@@ -36,7 +42,7 @@ python3 volgograd.py --loop --fps 30
 | `--duration 30` | Завершить анимацию через 30 секунд |
 | `--no-color` | Анимация без цветов |
 | `--preview` | Напечатать один кадр |
-| `--loop` (roses.py, volgograd.py) | Повторять сцену |
+| `--loop` (roses.py, volgograd.py, kinder.py) | Повторять сцену |
 | `--help` | Показать справку |
 
 ```bash
